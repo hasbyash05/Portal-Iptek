@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iptek-pwa-v16';
+const CACHE_NAME = 'iptek-pwa-v17';
 const urlsToCache = [
   '/',
   '/index.html',
