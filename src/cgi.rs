@@ -76,6 +76,16 @@ pub fn build_request_from_cgi_env(
             }
         }
     }
+    if !env_map.contains_key("HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN") {
+        if let Some(v) = env_map
+            .get("REDIRECT_HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN")
+            .filter(|s| !s.is_empty())
+        {
+            if let Ok(hv) = HeaderValue::from_str(v) {
+                builder = builder.header("x-telegram-bot-api-secret-token", hv);
+            }
+        }
+    }
 
     if let Some(ct) = env_map.get("CONTENT_TYPE").filter(|s| !s.is_empty()) {
         if let Ok(hv) = HeaderValue::from_str(ct) {

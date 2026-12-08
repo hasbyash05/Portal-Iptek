@@ -15,9 +15,10 @@ AddHandler cgi-script .cgi
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Teruskan header Authorization & X-Webhook-Secret ke CGI Rust
+  # Teruskan header Authorization, X-Webhook-Secret, & X-Telegram-Bot-Api-Secret-Token ke CGI Rust
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   RewriteRule .* - [E=HTTP_X_WEBHOOK_SECRET:%{HTTP:X-Webhook-Secret}]
+  RewriteRule .* - [E=HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN:%{HTTP:X-Telegram-Bot-Api-Secret-Token}]
 
   # Blokir akses langsung ke direktori internal Rust & Git
   RewriteRule ^(\.git|src|target)(/.*)?$ - [F,L]

@@ -620,6 +620,101 @@ pub async fn webhook_mutasi(
     ))
 }
 
+fn extract_telegram_update_text(update: &Value) -> (Option<String>, Option<String>) {
+    let msg = update
+        .get("message")
+        .or_else(|| update.get("channel_post"))
+        .or_else(|| update.get("edited_message"))
+        .or_else(|| update.get("edited_channel_post"));
+
+    let Some(m) = msg else {
+        return (None, None);
+    };
+
+    let sender = m
+        .pointer("/from/username")
+        .or_else(|| m.pointer("/from/first_name"))
+        .or_else(|| m.pointer("/chat/title"))
+        .and_then(|v| v.as_str())
+        .map(|s| format!("Telegram ({})", s));
+
+    let text = m
+        .get("text")
+        .or_else(|| m.get("caption"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    (sender, text)
+}
+
+/// POST /api/payments/webhook/telegram
+/// Endpoint Webhook Bot Telegram untuk menerima pesan mutasi (dari forwarder HP ke Telegram
+/// atau forward pesan mutasi oleh Bendahara) lalu otomatis melunasi tagihan yang cocok.
+pub async fn webhook_telegram(
+    State(state): State<AppState>,
+    Query(query): Query<WebhookQuery>,
+    headers: HeaderMap,
+    Json(update): Json<Value>,
+) -> AppResult<(StatusCode, Json<Value>)> {
+    if state.config.payment_webhook_secret.is_empty() {
+        return Err(AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "PAYMENT_WEBHOOK_SECRET belum dikonfigurasi di file .env server.",
+        ));
+    }
+
+    let provided_secret = headers
+        .get("x-telegram-bot-api-secret-token")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .or_else(|| {
+            headers
+                .get("x-webhook-secret")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_string())
+        })
+        .or_else(|| query.secret.clone())
+        .unwrap_or_default();
+
+    if provided_secret != state.config.payment_webhook_secret {
+        return Err(AppError::unauthorized(
+            "Webhook Telegram ditolak: secret token tidak valid.",
+        ));
+    }
+
+    let (sender_opt, text_opt) = extract_telegram_update_text(&update);
+    let Some(text) = text_opt else {
+        return Ok((
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "status": "ignored",
+                "message": "Update Telegram tidak mengandung teks."
+            })),
+        ));
+    };
+
+    let result = process_mutasi_event(
+        &state,
+        sender_opt.or_else(|| Some("Telegram Bot".to_string())),
+        Some("Telegram Mutasi".to_string()),
+        Some(text),
+        None,
+        None,
+    )
+    .await?;
+
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "status": "success",
+            "data": result
+        })),
+    ))
+}
+
 fn url_form_decode(s: &str) -> Vec<(String, String)> {
     s.split('&')
         .filter_map(|pair| {

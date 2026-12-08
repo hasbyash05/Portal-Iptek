@@ -175,6 +175,10 @@ fn build_api_router() -> Router<AppState> {
             post(handlers::payments::webhook_mutasi),
         )
         .route(
+            "/webhook/telegram",
+            post(handlers::payments::webhook_telegram),
+        )
+        .route(
             "/webhook/logs",
             get(handlers::payments::get_webhook_logs),
         )
