@@ -92,5 +92,5 @@ pub fn is_bendahara_only(user: &UserRow) -> bool {
 }
 
 pub fn is_kas_exempt(user: &UserRow) -> bool {
-    user.role == "admin" || is_bendahara_only(user)
+    user.role == "admin" || user.role == "purna" || is_bendahara_only(user)
 }

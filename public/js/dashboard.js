@@ -178,7 +178,7 @@ export async function loadAnggotaList() {
           <td>${i + 1}</td>
           <td><a href="javascript:void(0)" onclick="openProfile(${u.id})" style="font-weight:500; color:#18181b; text-decoration:none; border-bottom:1px dashed #a1a1aa; cursor:pointer;" onmouseover="this.style.color='#4b5563'" onmouseout="this.style.color='#18181b'">${escapeHtml(u.nama_lengkap)}</a></td>
           <td><code style="font-size:0.8rem; background:#f4f4f5; padding:0.15rem 0.4rem; border-radius:4px;">${escapeHtml(u.username)}</code></td>
-          <td><span style="display:inline-block; padding:0.2rem 0.6rem; border-radius:4px; font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.03em; ${u.role === 'admin' ? 'background:#dc2626; color:#fff;' : (u.role === 'pengurus' ? 'background:#18181b; color:#fff;' : 'background:#f4f4f5; color:#4b5563;')}">${u.role}</span></td>
+          <td><span style="display:inline-block; padding:0.2rem 0.6rem; border-radius:4px; font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.03em; ${u.role === 'admin' ? 'background:#dc2626; color:#fff;' : (u.role === 'pengurus' ? 'background:#18181b; color:#fff;' : (u.role === 'purna' ? 'background:#e4e4e7; color:#18181b; border:1px solid #d4d4d8;' : 'background:#f4f4f5; color:#4b5563;'))}">${u.role}</span></td>
           <td style="color:${u.divisi ? '#18181b' : '#a1a1aa'};">${u.divisi || '-'}</td>
           <td>
             <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
@@ -271,7 +271,7 @@ export async function loadProfileData(userId) {
     document.getElementById('profile-nama').textContent = user.nama_lengkap;
     document.getElementById('profile-role').textContent = user.role.toUpperCase();
     const divBadge = document.getElementById('profile-divisi-badge');
-    if (divBadge) divBadge.textContent = user.divisi ? user.divisi : (user.role === 'admin' ? 'Administrator' : 'Anggota Organisasi');
+    if (divBadge) divBadge.textContent = user.divisi ? user.divisi : (user.role === 'admin' ? 'Administrator' : (user.role === 'purna' ? 'Purna UKM IPTEK' : 'Anggota Organisasi'));
     const joinDate = user.created_at ? new Date(user.created_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' }) : '-';
     document.getElementById('profile-joined').textContent = `Bergabung: ${joinDate}`;
 
@@ -319,7 +319,15 @@ export async function loadProfileData(userId) {
     // Status absen hari ini banner (tipografi bersih tanpa karakter ikon emoji)
     const todayBox = document.getElementById('profile-today-attendance');
     if (todayBox) {
-      if (attendance.today) {
+      if (user.role === 'purna') {
+        todayBox.style.display = 'block';
+        todayBox.innerHTML = `
+          <div style="background: #ffffff; border: 1px solid #e4e4e7; border-left: 4px solid #18181b; border-radius: 6px; padding: 0.85rem 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; font-size: 0.88rem; color: #4b5563;">
+            <div><strong>Status Keanggotaan:</strong> Purna UKM IPTEK (Bebas kewajiban presensi dan uang kas).</div>
+            <span style="font-size: 0.78rem; color: #18181b; font-weight: 600;">PURNA</span>
+          </div>
+        `;
+      } else if (attendance.today) {
         let timeStr = '';
         if (attendance.today.waktu) {
           try {
@@ -803,7 +811,20 @@ export async function showEditUserModal(id) {
 
 export function toggleDivisiField() {
   const role = document.getElementById('form-user-role').value;
-  document.getElementById('form-user-divisi-group').style.display = role === 'pengurus' ? 'block' : 'none';
+  const group = document.getElementById('form-user-divisi-group');
+  const label = document.getElementById('form-user-divisi-label');
+  const input = document.getElementById('form-user-divisi');
+  if (role === 'pengurus') {
+    group.style.display = 'block';
+    if (label) label.textContent = 'Divisi';
+    if (input) input.placeholder = 'Contoh: Ketua, Bendahara, Kominfo';
+  } else if (role === 'purna') {
+    group.style.display = 'block';
+    if (label) label.textContent = 'Keterangan / Eks Jabatan (Opsional)';
+    if (input) input.placeholder = 'Contoh: Purna Ketua 2025, Angkatan 2024';
+  } else {
+    group.style.display = 'none';
+  }
 }
 
 export function closeUserModal() {

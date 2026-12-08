@@ -54,6 +54,13 @@ export function switchNavTab(tabName, fromHash = false) {
   if (!userStr) return;
   const user = JSON.parse(userStr);
 
+  if (user.role === 'purna' && !['overview', 'materi'].includes(tabName)) {
+    tabName = 'overview';
+    if (window.location.hash !== '#overview') {
+      history.replaceState(null, null, '#overview');
+    }
+  }
+
   document.querySelectorAll('.nav-link').forEach(link => {
     link.classList.remove('active');
     if (link.getAttribute('data-tab') === tabName) {
@@ -91,6 +98,7 @@ export function switchTab(tabName, user) {
   const isKetua = role === 'admin' || (role === 'pengurus' && divisi.includes('ketua') && !divisi.includes('wakil'));
   const isBendahara = role === 'admin' || (role === 'pengurus' && divisi.includes('bendahara'));
   const isPengurusOrAdmin = role === 'admin' || role === 'pengurus';
+  const isPurna = role === 'purna';
 
   const el = (id) => document.getElementById(id);
 
@@ -99,14 +107,15 @@ export function switchTab(tabName, user) {
   if (el('view-kas-pengurus')) el('view-kas-pengurus').style.display = isBendahara ? 'block' : 'none';
 
   if (el('view-overview-pengurus')) el('view-overview-pengurus').style.display = isPengurusOrAdmin ? 'block' : 'none';
-  if (el('view-overview-anggota')) el('view-overview-anggota').style.display = isPengurusOrAdmin ? 'none' : 'block';
+  if (el('view-overview-purna')) el('view-overview-purna').style.display = isPurna ? 'block' : 'none';
+  if (el('view-overview-anggota')) el('view-overview-anggota').style.display = (!isPengurusOrAdmin && !isPurna) ? 'block' : 'none';
 
   // Mode toggle hanya tampil untuk Ketua UKM (bukan Wakil)
   if (el('mode-toggle-wrap')) el('mode-toggle-wrap').style.display = isKetua ? 'flex' : 'none';
 
   if (tabName === 'overview') {
     if (isPengurusOrAdmin) loadPengurusOverview();
-    else loadAnggotaOverview();
+    else if (!isPurna) loadAnggotaOverview();
   }
   if (tabName === 'laporan' && isPengurusOrAdmin) loadPengurusLaporan();
   if (tabName === 'materi') {

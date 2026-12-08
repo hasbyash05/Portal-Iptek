@@ -139,6 +139,12 @@ pub async fn create_invoice(
     AuthUser(auth_user): AuthUser,
     Json(body): Json<CreateInvoiceBody>,
 ) -> AppResult<(StatusCode, Json<Value>)> {
+    if auth_user.role == "purna" {
+        return Err(AppError::forbidden(
+            "Role Purna bebas dari kewajiban Uang Kas.",
+        ));
+    }
+
     let (cur_m, cur_y) = get_jakarta_month_year();
     let month_num = body.month.unwrap_or(cur_m);
     let year_num = body.year.unwrap_or(cur_y);

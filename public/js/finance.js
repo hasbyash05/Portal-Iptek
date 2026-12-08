@@ -451,7 +451,7 @@ export async function loadKasReport(statusFilter = '') {
 
     const userStr = localStorage.getItem('iptek_user');
     const currentUser = userStr ? JSON.parse(userStr) : null;
-    const isBendahara = currentUser && (currentUser.role === 'admin' || (currentUser.divisi && currentUser.divisi.toLowerCase().includes('bendahara')));
+    const isBendahara = currentUser && (currentUser.role === 'admin' || (currentUser.role === 'pengurus' && currentUser.divisi && currentUser.divisi.toLowerCase().includes('bendahara')));
 
     if (items.length === 0) {
       tbody.innerHTML = `<tr><td colspan="6" class="text-center">Belum ada data pembayaran kas.</td></tr>`;
@@ -530,7 +530,7 @@ export function openAdminBuktiModal(pEncoded) {
 
     const userStr = localStorage.getItem('iptek_user');
     const currentUser = userStr ? JSON.parse(userStr) : null;
-    const isBendahara = currentUser && (currentUser.role === 'admin' || (currentUser.divisi && currentUser.divisi.toLowerCase().includes('bendahara')));
+    const isBendahara = currentUser && (currentUser.role === 'admin' || (currentUser.role === 'pengurus' && currentUser.divisi && currentUser.divisi.toLowerCase().includes('bendahara')));
 
     const hasLegacyFile = p.proof_path && (p.proof_path.startsWith('/uploads') || p.proof_path.startsWith('http'));
     const legacyHtml = hasLegacyFile

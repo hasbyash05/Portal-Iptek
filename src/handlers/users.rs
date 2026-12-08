@@ -110,10 +110,14 @@ pub async fn create_user(
         ));
     }
 
-    if !matches!(role_raw, "admin" | "pengurus" | "anggota") {
+    if !matches!(role_raw, "admin" | "pengurus" | "anggota" | "purna") {
         return Err(AppError::bad_request(
-            "Role harus admin, pengurus, atau anggota.",
+            "Role harus admin, pengurus, anggota, atau purna.",
         ));
+    }
+
+    if role_raw == "purna" {
+        let _ = crate::db::ensure_purna_role_enum(&state.pool).await;
     }
 
     let existing: Option<(i32,)> =
@@ -145,8 +149,10 @@ pub async fn create_user(
             .map_err(|e| AppError::internal("Gagal menambahkan anggota.", e))?;
 
     let clean_username = username_raw.to_lowercase();
-    let clean_divisi = if role_raw == "pengurus" {
-        body.divisi.filter(|d| !d.trim().is_empty())
+    let clean_divisi = if role_raw == "pengurus" || role_raw == "purna" {
+        body.divisi
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
     } else {
         None
     };
@@ -242,11 +248,16 @@ pub async fn update_user(
     });
 
     if let Some(ref role) = body.role {
-        if matches!(role.as_str(), "admin" | "pengurus" | "anggota") {
+        if matches!(role.as_str(), "admin" | "pengurus" | "anggota" | "purna") {
+            if role == "purna" {
+                let _ = crate::db::ensure_purna_role_enum(&state.pool).await;
+            }
             user.role = role.clone();
-            if role == "pengurus" {
+            if role == "pengurus" || role == "purna" {
                 if let Some(d) = divisi_str_opt.clone() {
                     user.divisi = Some(d);
+                } else if role == "purna" && body.divisi.is_some() {
+                    user.divisi = None;
                 }
             } else {
                 user.divisi = None;
@@ -254,7 +265,7 @@ pub async fn update_user(
         }
     }
 
-    if user.role == "pengurus" && body.divisi.is_some() {
+    if (user.role == "pengurus" || user.role == "purna") && body.divisi.is_some() {
         user.divisi = divisi_str_opt;
     }
 

@@ -44,7 +44,7 @@ pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
             `username` VARCHAR(50) NOT NULL UNIQUE,
             `password_hash` TEXT NOT NULL,
             `nama_lengkap` VARCHAR(100) NOT NULL,
-            `role` ENUM('admin','pengurus','anggota') NOT NULL,
+            `role` ENUM('admin','pengurus','anggota','purna') NOT NULL,
             `divisi` VARCHAR(50) NULL,
             `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
@@ -242,11 +242,40 @@ pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// Ensures `users.role` ENUM includes `'purna'` (safe & idempotent for existing MySQL databases,
+/// including CGI deployments where startup maintenance does not run on every request).
+pub async fn ensure_purna_role_enum(pool: &MySqlPool) -> Result<(), sqlx::Error> {
+    let col_type: Option<(String,)> = sqlx::query_as(
+        "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    if let Some((ct,)) = col_type {
+        if !ct.contains("'purna'") {
+            sqlx::query(
+                "ALTER TABLE `users` MODIFY COLUMN `role` ENUM('admin','pengurus','anggota','purna') NOT NULL",
+            )
+            .execute(pool)
+            .await?;
+            eprintln!("[DB] Role 'purna' berhasil ditambahkan ke ENUM users.role.");
+        }
+    }
+    Ok(())
+}
+
 pub async fn run_startup_maintenance(pool: &MySqlPool, config: &Config) {
     if let Err(e) = ensure_tables(pool).await {
         eprintln!("[DB WARN] Gagal memastikan tabel database: {}", e);
     } else {
         eprintln!("[DB] Tabel database tersinkronisasi.");
+    }
+
+    // Safe migration: ensure users.role ENUM includes 'purna'
+    if let Err(e) = ensure_purna_role_enum(pool).await {
+        eprintln!("[DB] Migrasi role purna: {}", e);
     }
 
     // Safe migration: add attendance_mode column if missing

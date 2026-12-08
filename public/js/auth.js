@@ -123,22 +123,35 @@ export function checkAuth() {
 
   const navLaporan = document.getElementById('nav-item-laporan');
   const navAnggota = document.getElementById('nav-item-anggota');
+  const navAbsensi = document.getElementById('nav-item-absensi');
+  const navKas = document.getElementById('nav-item-kas');
 
+  safeShowView('main-view');
   if (user.role === 'pengurus' || user.role === 'admin') {
-    safeShowView('main-view');
     if (navLaporan) navLaporan.style.display = 'block';
     if (navAnggota) navAnggota.style.display = 'block';
-  } else {
-    safeShowView('main-view');
+    if (navAbsensi) navAbsensi.style.display = 'block';
+    if (navKas) navKas.style.display = 'block';
+  } else if (user.role === 'purna') {
     if (navLaporan) navLaporan.style.display = 'none';
     if (navAnggota) navAnggota.style.display = 'none';
+    if (navAbsensi) navAbsensi.style.display = 'none';
+    if (navKas) navKas.style.display = 'none';
+  } else {
+    if (navLaporan) navLaporan.style.display = 'none';
+    if (navAnggota) navAnggota.style.display = 'none';
+    if (navAbsensi) navAbsensi.style.display = 'block';
+    if (navKas) navKas.style.display = 'block';
   }
 
   // Cek adakah hash di URL saat refresh atau awal load
   const hashTab = window.location.hash.replace('#', '');
   const validTabsPengurus = ['overview', 'laporan', 'materi', 'absensi', 'kas', 'anggota'];
   const validTabsAnggota = ['overview', 'materi', 'absensi', 'kas'];
-  const validTabs = (user.role === 'pengurus' || user.role === 'admin') ? validTabsPengurus : validTabsAnggota;
+  const validTabsPurna = ['overview', 'materi'];
+  const validTabs = (user.role === 'pengurus' || user.role === 'admin')
+    ? validTabsPengurus
+    : (user.role === 'purna' ? validTabsPurna : validTabsAnggota);
 
   if (hashTab === 'profil') {
     if (typeof window.openMyProfile === 'function') {
@@ -153,7 +166,7 @@ export function checkAuth() {
   }
 
   // Muat konfigurasi QRIS (gambar QR Code Bendahara) untuk ditampilkan di UI
-  if (typeof window.loadQrisConfig === 'function') {
+  if (user.role !== 'purna' && typeof window.loadQrisConfig === 'function') {
     window.loadQrisConfig();
   }
 }

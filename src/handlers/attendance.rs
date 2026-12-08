@@ -35,6 +35,11 @@ pub async fn submit_attendance(
     AuthUser(auth_user): AuthUser,
     Json(body): Json<SubmitAttendanceBody>,
 ) -> AppResult<(StatusCode, Json<Value>)> {
+    if auth_user.role == "purna" {
+        return Err(AppError::forbidden(
+            "Role Purna tidak diwajibkan mengikuti presensi pertemuan.",
+        ));
+    }
     // Middleware equivalent: checkAttendanceActive
     let session = sqlx::query_as::<_, AttendanceSessionRow>(
         "SELECT id, is_active, activated_by, activated_at, attendance_mode
@@ -330,14 +335,14 @@ pub async fn get_report(
 
     let users = if let Some(div) = divisi_f {
         sqlx::query_as::<_, UserPublic>(
-            "SELECT id, username, nama_lengkap, role, divisi FROM users WHERE divisi = ? ORDER BY role DESC, nama_lengkap ASC",
+            "SELECT id, username, nama_lengkap, role, divisi FROM users WHERE divisi = ? AND role != 'purna' ORDER BY role DESC, nama_lengkap ASC",
         )
         .bind(div)
         .fetch_all(&state.pool)
         .await
     } else {
         sqlx::query_as::<_, UserPublic>(
-            "SELECT id, username, nama_lengkap, role, divisi FROM users ORDER BY role DESC, nama_lengkap ASC",
+            "SELECT id, username, nama_lengkap, role, divisi FROM users WHERE role != 'purna' ORDER BY role DESC, nama_lengkap ASC",
         )
         .fetch_all(&state.pool)
         .await
@@ -502,14 +507,14 @@ pub async fn export_attendance_csv(
 
     let users = if let Some(div) = divisi_f {
         sqlx::query_as::<_, UserPublic>(
-            "SELECT id, username, nama_lengkap, role, divisi FROM users WHERE divisi = ? ORDER BY role DESC, nama_lengkap ASC",
+            "SELECT id, username, nama_lengkap, role, divisi FROM users WHERE divisi = ? AND role != 'purna' ORDER BY role DESC, nama_lengkap ASC",
         )
         .bind(div)
         .fetch_all(&state.pool)
         .await
     } else {
         sqlx::query_as::<_, UserPublic>(
-            "SELECT id, username, nama_lengkap, role, divisi FROM users ORDER BY role DESC, nama_lengkap ASC",
+            "SELECT id, username, nama_lengkap, role, divisi FROM users WHERE role != 'purna' ORDER BY role DESC, nama_lengkap ASC",
         )
         .fetch_all(&state.pool)
         .await

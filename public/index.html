@@ -46,10 +46,10 @@
         <li class="nav-item">
           <a class="nav-link" data-tab="materi" onclick="switchNavTab('materi')">Akademik</a>
         </li>
-        <li class="nav-item">
+        <li class="nav-item" id="nav-item-absensi">
           <a class="nav-link" data-tab="absensi" onclick="switchNavTab('absensi')">Presensi</a>
         </li>
-        <li class="nav-item">
+        <li class="nav-item" id="nav-item-kas">
           <a class="nav-link" data-tab="kas" onclick="switchNavTab('kas')">Uang Kas</a>
         </li>
         <li class="nav-item" id="nav-item-laporan">
@@ -149,6 +149,64 @@
 
       <!-- BERANDA -->
       <div id="tab-overview" class="tab-content active">
+        <div id="view-overview-purna" style="display: none;">
+          <div class="clean-hero-header">
+            <div class="clean-hero-top">PURNA UNIT KEGIATAN MAHASISWA</div>
+            <h1 class="clean-hero-main">ILMU PENGETAHUAN DAN TEKNOLOGI</h1>
+            <div class="clean-hero-sub">BERSINERGI, CERDAS, BERKUALITAS</div>
+            <div class="clean-hero-org"></div>
+          </div>
+          <div class="home-section">
+            <div
+              style="width: 100%; max-width: 1400px; margin: 0 auto; padding-left: 5%; padding-right: 3%; text-align: left;">
+              <span
+                style="font-family: 'Outfit', sans-serif; font-size: 0.85rem; font-weight: 700; color: #71717a; text-transform: uppercase; letter-spacing: 0.1em; display: block; margin-bottom: 0.5rem;">Selamat
+                Datang, Purna</span>
+              <h2
+                style="font-family: 'Outfit', sans-serif; font-size: clamp(1.6rem, 2.8vw, 2.2rem); font-weight: 800; color: #18181b; line-height: 1.25; margin-bottom: 1rem;">
+                Arsip Akademik &amp; Portofolio Keanggotaan</h2>
+              <p style="color: #4b5563; font-size: 1.05rem; line-height: 1.7; margin-bottom: 0; max-width: 100%;">
+                Terima kasih atas dedikasi Anda di UKM Ilmu Pengetahuan dan Teknologi (IPTEK) STIKES Semarang.
+                Sebagai Purna, Anda bebas dari kewajiban uang kas dan presensi pertemuan, serta tetap dapat mengakses
+                arsip bahan ajar maupun sertifikat pribadi Anda kapan saja.
+              </p>
+              <span onclick="switchNavTab('materi')" class="clean-text-cta">Lihat Arsip Materi</span>
+            </div>
+          </div>
+          <div class="home-section">
+            <div style="width: 100%; max-width: 100%;">
+              <div style="text-align: center; max-width: 700px; margin: 0 auto 2.5rem auto;">
+                <span
+                  style="font-family: 'Outfit', sans-serif; font-size: 0.85rem; font-weight: 700; color: #71717a; text-transform: uppercase; letter-spacing: 0.1em; display: block; margin-bottom: 0.5rem;">Akses
+                  Layanan</span>
+                <h2
+                  style="font-family: 'Outfit', sans-serif; font-size: clamp(1.6rem, 2.8vw, 2.2rem); font-weight: 800; color: #18181b; line-height: 1.25;">
+                  Menu Khusus Purna</h2>
+              </div>
+              <div class="home-pillars-grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));">
+                <div class="home-pillar-card">
+                  <div class="pillar-header">
+                    <span class="pillar-num">01</span>
+                  </div>
+                  <h3 class="pillar-title">Akademik &amp; Arsip Materi</h3>
+                  <p class="pillar-desc">Baca dan unduh kembali modul pelatihan, materi presentasi, serta bahan ajar
+                    mingguan UKM IPTEK.</p>
+                  <button onclick="switchNavTab('materi')" class="pillar-cta">Buka Akademik</button>
+                </div>
+                <div class="home-pillar-card">
+                  <div class="pillar-header">
+                    <span class="pillar-num">02</span>
+                  </div>
+                  <h3 class="pillar-title">Profil &amp; Sertifikat Saya</h3>
+                  <p class="pillar-desc">Akses kartu profil keanggotaan, riwayat kontribusi, serta unduh sertifikat
+                    resmi yang telah Anda peroleh.</p>
+                  <button onclick="openMyProfile()" class="pillar-cta">Buka Profil &amp; Sertifikat</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div id="view-overview-anggota">
           <div class="clean-hero-header">
             <div class="clean-hero-top">UNIT KEGIATAN MAHASISWA</div>
@@ -1499,6 +1557,7 @@
                   <option value="">Semua Role</option>
                   <option value="pengurus">Pengurus</option>
                   <option value="anggota">Anggota</option>
+                  <option value="purna">Purna</option>
                   <option value="admin">Admin</option>
                 </select>
                 <input type="text" id="search-user" placeholder="Cari nama atau username..." oninput="loadAnggotaList()"
@@ -1750,10 +1809,11 @@
                 style="width:100%; padding:0.55rem 0.75rem; border:1px solid #e4e4e7; border-radius:6px; font-size:0.9rem; background:#fff; box-sizing:border-box;">
                 <option value="anggota">Anggota</option>
                 <option value="pengurus">Pengurus</option>
+                <option value="purna">Purna</option>
               </select>
             </div>
             <div id="form-user-divisi-group" style="margin-bottom:1.5rem; display:none;">
-              <label
+              <label id="form-user-divisi-label"
                 style="display:block; font-size:0.8rem; font-weight:600; color:#4b5563; margin-bottom:0.3rem;">Divisi</label>
               <input type="text" id="form-user-divisi" placeholder="Contoh: Ketua, Bendahara, Kominfo"
                 style="width:100%; padding:0.55rem 0.75rem; border:1px solid #e4e4e7; border-radius:6px; font-size:0.9rem; box-sizing:border-box;">
@@ -1932,7 +1992,7 @@
     </div>
   </footer>
 
-  <script type="module" src="js/main.js?v=18"></script>
+  <script type="module" src="js/main.js?v=19"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
