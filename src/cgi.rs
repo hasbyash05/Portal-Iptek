@@ -46,6 +46,9 @@ pub fn build_request_from_cgi_env(
 
     for (k, v) in env_map {
         if let Some(rest) = k.strip_prefix("HTTP_") {
+            if v.trim().is_empty() {
+                continue;
+            }
             let header_key = rest.to_lowercase().replace('_', "-");
             if header_key == "authorization" {
                 has_auth = true;

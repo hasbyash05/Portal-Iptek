@@ -547,19 +547,22 @@ pub async fn webhook_mutasi(
         .get("x-webhook-secret")
         .and_then(|v| v.to_str().ok())
         .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
         .or_else(|| {
             headers
                 .get("authorization")
                 .and_then(|v| v.to_str().ok())
                 .and_then(|s| s.strip_prefix("Bearer "))
                 .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
         })
-        .or_else(|| query.secret.clone())
+        .or_else(|| query.secret.clone().filter(|s| !s.trim().is_empty()))
         .or_else(|| {
             json_val
                 .get("secret")
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
         })
         .unwrap_or_default();
 
@@ -668,13 +671,15 @@ pub async fn webhook_telegram(
         .get("x-telegram-bot-api-secret-token")
         .and_then(|v| v.to_str().ok())
         .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
         .or_else(|| {
             headers
                 .get("x-webhook-secret")
                 .and_then(|v| v.to_str().ok())
                 .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
         })
-        .or_else(|| query.secret.clone())
+        .or_else(|| query.secret.clone().filter(|s| !s.trim().is_empty()))
         .unwrap_or_default();
 
     if provided_secret != state.config.payment_webhook_secret {
