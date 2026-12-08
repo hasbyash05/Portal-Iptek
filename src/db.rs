@@ -116,6 +116,16 @@ pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
             `status` VARCHAR(32) NOT NULL DEFAULT 'unmatched',
             `received_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
+        r#"CREATE TABLE IF NOT EXISTS `qris_settings` (
+            `id` INT NOT NULL PRIMARY KEY,
+            `qris_payload` TEXT NOT NULL,
+            `merchant_name` VARCHAR(150) NULL,
+            `merchant_city` VARCHAR(100) NULL,
+            `nmid` VARCHAR(100) NULL,
+            `is_umi` TINYINT(1) NOT NULL DEFAULT 0,
+            `updated_by` INT NULL,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
         r#"CREATE TABLE IF NOT EXISTS `attendance_sessions` (
             `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `is_active` TINYINT(1) NOT NULL DEFAULT 0,

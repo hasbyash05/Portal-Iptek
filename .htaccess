@@ -2,7 +2,7 @@ Options -Indexes +ExecCGI
 AddHandler cgi-script .cgi
 
 # Lindungi file backend, konfigurasi, dan log agar tidak dapat diakses via HTTP
-<FilesMatch "^(\.env|\.env\.example|\.cpanel\.yml|\.cpignore|\.gitignore|Cargo\.toml|Cargo\.lock|login_credentials\.json|stderr\.log|server\.log|iptek-backend|\.db_schema_v2)$">
+<FilesMatch "^(\.env|\.env\.example|\.cpanel\.yml|\.cpignore|\.gitignore|Cargo\.toml|Cargo\.lock|login_credentials\.json|stderr\.log|server\.log|iptek-backend|\.db_schema_v[0-9]+)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

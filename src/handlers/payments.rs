@@ -20,8 +20,8 @@ use crate::middleware::cache::MemoryCache;
 use crate::middleware::role_check::{is_kas_exempt, require_bendahara};
 use crate::models::{de_opt_i32, PaymentRow};
 use crate::services::qris_dynamic::{
-    build_dynamic_qris, extract_amount_from_text, load_static_qris_payload, parse_qris_info,
-    render_qr_svg_data_url,
+    build_dynamic_qris, extract_amount_from_text, load_active_qris_payload, parse_qris_info,
+    render_qr_svg, render_qr_svg_data_url,
 };
 use crate::state::AppState;
 use crate::utils::date_helper::{
@@ -93,6 +93,11 @@ fn build_invoice_response(
     } else {
         None
     };
+    let qris_svg = if !qris_str.is_empty() {
+        render_qr_svg(qris_str).ok()
+    } else {
+        None
+    };
 
     let remaining_seconds = payment
         .expires_at
@@ -119,6 +124,7 @@ fn build_invoice_response(
         "nmid": nmid,
         "qris_string": qris_str,
         "qris_svg_data_url": qris_svg_data_url,
+        "qris_svg": qris_svg,
         "expires_at": format_opt_jakarta_dt(payment.expires_at),
         "remaining_seconds": remaining_seconds,
         "confirmed_at": format_opt_jakarta_dt(payment.confirmed_at),
@@ -143,7 +149,9 @@ pub async fn create_invoice(
         ));
     }
 
-    let Some(static_payload) = load_static_qris_payload(&state.config.qris_static_payload) else {
+    let Some(static_payload) =
+        load_active_qris_payload(&state.pool, &state.config.qris_static_payload).await
+    else {
         return Err(AppError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "QRIS Bendahara belum dikonfigurasi. Hubungi Bendahara untuk memasukkan payload QRIS statis.",
@@ -763,7 +771,8 @@ pub async fn get_gateway_info(
         origin
     };
 
-    let payload_opt = load_static_qris_payload(&state.config.qris_static_payload);
+    let payload_opt =
+        load_active_qris_payload(&state.pool, &state.config.qris_static_payload).await;
     let parsed_info = payload_opt.as_deref().and_then(|p| parse_qris_info(p).ok());
     let now_jkt = now_jakarta_naive();
 

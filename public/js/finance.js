@@ -7,11 +7,39 @@ let kasCountdownTimer = null;
 let kasRemainingSeconds = 0;
 let activeKasSvgUrl = null;
 let activeKasOrderId = null;
+let activeKasAmount = null;
+let activeKasMerchant = null;
 
 let modalPollTimer = null;
 let modalCountdownTimer = null;
 let modalRemainingSeconds = 0;
 let activeModalSvgUrl = null;
+let activeModalOrderId = null;
+let activeModalAmount = null;
+let activeModalMerchant = null;
+
+function renderQrMarkup(svgRaw, svgDataUrl, fallbackImgUrl, sizePx = 230) {
+  if (svgRaw && typeof svgRaw === 'string' && svgRaw.includes('<svg')) {
+    return `<div style="width: ${sizePx}px; max-width: 100%; margin: 0 auto; background: #ffffff; padding: 8px; border-radius: 6px; line-height: 0;">${svgRaw.replace('<svg ', `<svg style="width: 100%; height: auto; display: block;" `)}</div>`;
+  }
+  const src = svgDataUrl || fallbackImgUrl;
+  if (src) {
+    return `<img src="${src}" alt="QRIS UKM IPTEK" style="width: ${sizePx}px; max-width: 100%; height: auto; display: block; margin: 0 auto; background: #ffffff; padding: 8px; border-radius: 6px;">`;
+  }
+  return `<div style="padding: 2rem 1rem; text-align: center;"><i class="fa-solid fa-qrcode" style="font-size: 3rem; color: #d4d4d8; margin-bottom: 0.5rem; display: block;"></i><p style="color: #71717a; font-size: 0.85rem; margin: 0;">QRIS belum dikonfigurasi.<br>Masukkan payload QRIS statis terlebih dahulu.</p></div>`;
+}
+
+async function safeParseJson(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return {
+      status: 'error',
+      message: `Respon server tidak valid (HTTP ${res.status}): ${text.slice(0, 140)}`
+    };
+  }
+}
 
 function formatTimer(secs) {
   const s = Math.max(0, Math.floor(secs));
@@ -56,13 +84,11 @@ function renderKasInvoiceUI(inv) {
 
   activeKasSvgUrl = inv.qris_svg_data_url || null;
   activeKasOrderId = inv.order_id || null;
+  activeKasAmount = inv.payable_amount || 10000;
+  activeKasMerchant = inv.merchant_name || 'UKM IPTEK STIKES SEMARANG';
 
   if (imgBox) {
-    if (inv.qris_svg_data_url) {
-      imgBox.innerHTML = `<img src="${inv.qris_svg_data_url}" alt="QRIS Dinamis ${inv.order_id}" style="width: 240px; max-width: 100%; height: auto; display: block;">`;
-    } else {
-      imgBox.innerHTML = `<p style="color: #71717a; font-size: 0.9rem;">QRIS belum tersedia.</p>`;
-    }
+    imgBox.innerHTML = renderQrMarkup(inv.qris_svg, inv.qris_svg_data_url, null, 240);
   }
   if (amtEl) amtEl.textContent = `Rp ${Number(inv.payable_amount || 10000).toLocaleString('id-ID')}`;
   if (breakEl) {
@@ -162,16 +188,62 @@ export async function generateKasInvoice(forceNew = false) {
 
 export function downloadActiveQrisSvg(target = 'kas') {
   const url = target === 'modal' ? activeModalSvgUrl : activeKasSvgUrl;
+  const orderId = target === 'modal' ? activeModalOrderId : activeKasOrderId;
+  const amount = target === 'modal' ? activeModalAmount : activeKasAmount;
+  const merchant = target === 'modal' ? activeModalMerchant : activeKasMerchant;
+
   if (!url) {
     alert('Belum ada kode QRIS aktif untuk disimpan.');
     return;
   }
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `QRIS-Kas-IPTEK-${activeKasOrderId || 'tagihan'}.svg`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+
+  // Konversi SVG QRIS ke gambar PNG resolusi tinggi agar bisa langsung di-scan dari Galeri di DANA/GoPay/BCA/BRI
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 700;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#18181b';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('QRIS KAS UKM IPTEK', 300, 46);
+
+    ctx.fillStyle = '#4b5563';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(merchant || 'Bendahara UKM IPTEK', 300, 74);
+
+    ctx.drawImage(img, 50, 92, 500, 500);
+
+    ctx.fillStyle = '#18181b';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(`Rp ${Number(amount || 10000).toLocaleString('id-ID')}`, 300, 636);
+
+    ctx.fillStyle = '#71717a';
+    ctx.font = '15px sans-serif';
+    ctx.fillText(`Order: ${orderId || '-'} | Biaya Admin Rp 0`, 300, 668);
+
+    const pngUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = pngUrl;
+    a.download = `QRIS-Kas-IPTEK-${orderId || 'tagihan'}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+  img.onerror = () => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `QRIS-Kas-IPTEK-${orderId || 'tagihan'}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+  img.src = url;
 }
 
 export async function openLockModalWithInvoice(forceNew = false) {
@@ -209,8 +281,11 @@ export async function openLockModalWithInvoice(forceNew = false) {
     }
 
     activeModalSvgUrl = inv.qris_svg_data_url || null;
-    if (imgBox && inv.qris_svg_data_url) {
-      imgBox.innerHTML = `<img src="${inv.qris_svg_data_url}" alt="QRIS Dinamis" style="width: 220px; max-width: 100%; height: auto; display: block;">`;
+    activeModalOrderId = inv.order_id || null;
+    activeModalAmount = inv.payable_amount || 10000;
+    activeModalMerchant = inv.merchant_name || 'UKM IPTEK STIKES SEMARANG';
+    if (imgBox) {
+      imgBox.innerHTML = renderQrMarkup(inv.qris_svg, inv.qris_svg_data_url, null, 220);
     }
     if (amtEl) amtEl.textContent = `Rp ${Number(inv.payable_amount || 10000).toLocaleString('id-ID')}`;
     if (breakEl) {
@@ -555,12 +630,25 @@ export async function saveQrisPayload(e) {
   e.preventDefault();
   const input = document.getElementById('qris-payload-input');
   const btn = document.getElementById('btn-save-qris-payload');
-  const orig = btn.innerHTML;
+  const statusEl = document.getElementById('qris-save-status');
+  const orig = btn ? btn.innerHTML : 'Simpan & Aktifkan QRIS Dinamis';
   const payload = input ? input.value.trim() : '';
-  if (!payload) return alert('Tempel string payload QRIS terlebih dahulu.');
 
-  btn.disabled = true;
-  btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Memvalidasi CRC16...`;
+  const showStatus = (msg, isError = false) => {
+    if (!statusEl) return;
+    statusEl.innerHTML = `<div style="padding: 0.65rem 0.9rem; border-radius: 6px; border: 1px solid ${isError ? '#ef4444' : '#18181b'}; background: #f8f9fa; color: ${isError ? '#b91c1c' : '#18181b'}; font-weight: 600;">${msg}</div>`;
+  };
+
+  if (!payload) {
+    showStatus('Tempel string payload QRIS statis terlebih dahulu.', true);
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Memvalidasi CRC16 & Menyimpan...`;
+  }
+  showStatus('Memvalidasi payload QRIS dan menyimpan ke database...');
 
   try {
     const res = await fetchAuth(`${API_BASE}/qris/payload`, {
@@ -568,18 +656,34 @@ export async function saveQrisPayload(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ qris_payload: payload })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Gagal menyimpan payload QRIS');
+    const data = await safeParseJson(res);
+    if (!res.ok) throw new Error(data.message || `Gagal menyimpan payload QRIS (HTTP ${res.status})`);
+
     clearApiCache('qris');
-    alert(data.message);
-    input.value = '';
+    const saved = data.data || {};
+
+    // Langsung render preview QRIS dari respons tanpa menunggu fetch ulang
+    const adminPreview = document.getElementById('qris-preview-admin');
+    if (adminPreview) {
+      adminPreview.innerHTML = renderQrMarkup(saved.qris_svg, saved.qris_preview_svg, null, 220);
+    }
+    const metaEl = document.getElementById('gw-merchant-meta');
+    if (metaEl && saved.merchant_name) {
+      metaEl.innerHTML = `<strong>${saved.merchant_name}</strong><br>NMID: ${saved.nmid || '-'}<br><span>${saved.is_umi ? 'QRIS UMI (0% MDR / Tanpa Potongan)' : 'QRIS Dinamis Aktif'}</span>`;
+    }
+
+    showStatus(data.message || 'Payload QRIS berhasil diaktifkan.');
+    if (input) input.value = '';
     loadQrisConfig();
     loadGatewayAdminPanel();
   } catch (err) {
+    showStatus(`Gagal: ${err.message}`, true);
     alert(`Error: ${err.message}`);
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = orig;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = orig;
+    }
   }
 }
 
@@ -752,17 +856,18 @@ export async function exportKasCsv() {
 export async function loadQrisConfig() {
   try {
     const res = await fetchAuth(`${API_BASE}/qris/config`, { noCache: true });
-    const data = await res.json();
+    const data = await safeParseJson(res);
     if (data.status !== 'success') return;
 
-    const cfg = data.data;
-    const previewSrc = cfg.qris_preview_svg || cfg.qris_image_url;
-    const imgHtml = previewSrc
-      ? `<img src="${previewSrc}" alt="QRIS ${cfg.merchant_name}" style="max-width: 220px; width: 100%; height: auto; border-radius: 4px; background: #ffffff; padding: 6px;">`
-      : `<div style="padding: 2rem 1rem; text-align: center;"><i class="fa-solid fa-qrcode" style="font-size: 3rem; color: #d4d4d8; margin-bottom: 0.5rem; display: block;"></i><p style="color: #71717a; font-size: 0.85rem; margin: 0;">QRIS belum dikonfigurasi.<br>Masukkan payload QRIS statis terlebih dahulu.</p></div>`;
-
+    const cfg = data.data || {};
     const adminPreview = document.getElementById('qris-preview-admin');
-    if (adminPreview) adminPreview.innerHTML = imgHtml;
+    if (adminPreview) {
+      adminPreview.innerHTML = renderQrMarkup(cfg.qris_svg, cfg.qris_preview_svg, cfg.qris_image_url, 220);
+    }
+    const metaEl = document.getElementById('gw-merchant-meta');
+    if (metaEl && cfg.has_dynamic_qris) {
+      metaEl.innerHTML = `<strong>${cfg.merchant_name || 'Bendahara UKM IPTEK'}</strong><br>NMID: ${cfg.nmid || '-'}<br><span>${cfg.is_umi ? 'QRIS UMI (0% MDR / Tanpa Potongan)' : 'QRIS Dinamis Aktif'}</span>`;
+    }
   } catch (err) {
     console.error('Gagal memuat konfigurasi QRIS:', err);
   }

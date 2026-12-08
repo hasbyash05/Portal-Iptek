@@ -396,10 +396,10 @@ async fn cgi_main() {
         }
     };
 
-    // Jalankan migrasi skema sekali saja (penanda file .db_schema_v2 agar request CGI selanjutnya instan)
-    if !std::path::Path::new(".db_schema_v2").exists() {
+    // Jalankan migrasi skema sekali saja (penanda file .db_schema_v3 agar request CGI selanjutnya instan)
+    if !std::path::Path::new(".db_schema_v3").exists() {
         db::run_startup_maintenance(&pool, &config).await;
-        let _ = std::fs::write(".db_schema_v2", "ok");
+        let _ = std::fs::write(".db_schema_v3", "ok");
     }
 
     let origin = config.client_origin.clone();
@@ -436,7 +436,7 @@ async fn async_main() {
     }
 
     db::run_startup_maintenance(&pool, &config).await;
-    let _ = std::fs::write(".db_schema_v2", "ok");
+    let _ = std::fs::write(".db_schema_v3", "ok");
 
     if run_migrate {
         println!("[DB] Migrasi skema selesai.");

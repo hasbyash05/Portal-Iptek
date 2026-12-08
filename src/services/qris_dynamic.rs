@@ -68,7 +68,13 @@ pub fn parse_tlv(payload: &str) -> Result<Vec<(String, String)>, String> {
 
 /// Validate raw EMVCo QRIS string and extract merchant info + NMID.
 pub fn parse_qris_info(raw: &str) -> Result<QrisInfo, String> {
-    let trimmed = raw.trim();
+    // Strip newlines/CR that often sneak in when copying from mobile QR scanners
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|&c| c != '\r' && c != '\n')
+        .collect();
+    let trimmed = cleaned.trim();
     if trimmed.len() < 40 || !trimmed.starts_with("000201") {
         return Err(
             "Payload QRIS tidak valid. String QRIS harus diawali dengan '000201'.".to_string(),
@@ -174,8 +180,8 @@ pub fn build_dynamic_qris(static_payload: &str, amount: i64) -> Result<String, S
     Ok(out)
 }
 
-/// Renders a QR code string into a crisp monochrome SVG data URL (`data:image/svg+xml;base64,...`).
-pub fn render_qr_svg_data_url(payload: &str) -> Result<String, String> {
+/// Renders a QR code string into a crisp monochrome SVG markup string.
+pub fn render_qr_svg(payload: &str) -> Result<String, String> {
     let code = QrCode::with_error_correction_level(payload.as_bytes(), EcLevel::M)
         .map_err(|e| format!("Gagal membuat gambar QRIS: {}", e))?;
 
@@ -187,8 +193,58 @@ pub fn render_qr_svg_data_url(payload: &str) -> Result<String, String> {
         .light_color(svg::Color("#ffffff"))
         .build();
 
+    Ok(svg_str)
+}
+
+/// Renders a QR code string into a crisp monochrome SVG data URL (`data:image/svg+xml;base64,...`).
+pub fn render_qr_svg_data_url(payload: &str) -> Result<String, String> {
+    let svg_str = render_qr_svg(payload)?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(svg_str.as_bytes());
     Ok(format!("data:image/svg+xml;base64,{}", encoded))
+}
+
+/// Loads static QRIS payload from MySQL `qris_settings` (primary), falling back to
+/// `public/uploads/qris/qris_payload.txt` and `env_fallback`.
+pub async fn load_active_qris_payload(
+    pool: &sqlx::MySqlPool,
+    env_fallback: &str,
+) -> Option<String> {
+    if let Ok(Some((db_payload,))) =
+        sqlx::query_as::<_, (String,)>("SELECT qris_payload FROM qris_settings WHERE id = 1 LIMIT 1")
+            .fetch_optional(pool)
+            .await
+    {
+        let t = db_payload.trim().to_string();
+        if !t.is_empty() {
+            return Some(t);
+        }
+    }
+
+    if let Some(file_or_env) = load_static_qris_payload(env_fallback) {
+        // Auto-seed DB table from existing file/env so future requests are served from MySQL
+        if let Ok(info) = parse_qris_info(&file_or_env) {
+            let _ = sqlx::query(
+                "INSERT INTO qris_settings (id, qris_payload, merchant_name, merchant_city, nmid, is_umi)
+                 VALUES (1, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   qris_payload = VALUES(qris_payload),
+                   merchant_name = VALUES(merchant_name),
+                   merchant_city = VALUES(merchant_city),
+                   nmid = VALUES(nmid),
+                   is_umi = VALUES(is_umi)",
+            )
+            .bind(&info.raw_payload)
+            .bind(&info.merchant_name)
+            .bind(&info.merchant_city)
+            .bind(&info.nmid)
+            .bind(info.is_umi)
+            .execute(pool)
+            .await;
+        }
+        return Some(file_or_env);
+    }
+
+    None
 }
 
 /// Loads static QRIS payload from `public/uploads/qris/qris_payload.txt`, falling back to `env_fallback`.

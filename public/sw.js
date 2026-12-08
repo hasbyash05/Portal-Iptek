@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iptek-pwa-v17';
+const CACHE_NAME = 'iptek-pwa-v18';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -33,13 +33,18 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('fetch', event => {
-  // Hanya proses request GET
   if (event.request.method !== 'GET') return;
-  // Jangan pernah cegat endpoint API dinamis
   if (event.request.url.includes('/api/')) return;
 
-  // 1. Khusus navigasi halaman HTML (buka web / refresh): Network-First dengan fallback cache
-  if (event.request.mode === 'navigate') {
+  const reqUrl = new URL(event.request.url);
+  const isCodeOrHtml =
+    event.request.mode === 'navigate' ||
+    reqUrl.pathname.endsWith('.html') ||
+    reqUrl.pathname.endsWith('.js') ||
+    reqUrl.pathname.endsWith('.css');
+
+  // 1. HTML, JS, dan CSS selalu Network-First agar pembaruan kode langsung aktif tanpa cache lama
+  if (isCodeOrHtml) {
     event.respondWith(
       fetch(event.request)
         .then(networkResponse => {
@@ -51,20 +56,17 @@ self.addEventListener('fetch', event => {
         })
         .catch(() => {
           return caches.match(event.request).then(cached => {
-            return cached || caches.match('/index.html') || caches.match('/');
+            return cached || (event.request.mode === 'navigate' ? caches.match('/index.html') : undefined);
           });
         })
     );
     return;
   }
 
-  // 2. Aset statis (CSS, JS, Gambar, Font): Cache-First dengan Network Fallback
+  // 2. Gambar & media: Cache-First dengan Network Fallback
   event.respondWith(
     caches.match(event.request).then(cachedResponse => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-
+      if (cachedResponse) return cachedResponse;
       return fetch(event.request).then(networkResponse => {
         if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
           const clone = networkResponse.clone();

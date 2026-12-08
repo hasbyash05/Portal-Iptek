@@ -991,7 +991,7 @@
 
                   <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
                     <button type="button" class="btn btn-outline btn-sm" onclick="downloadActiveQrisSvg('kas')">
-                      <i class="fa-solid fa-download"></i> Simpan QRIS
+                      <i class="fa-solid fa-download"></i> Simpan QRIS (PNG)
                     </button>
                     <button type="button" class="btn btn-outline btn-sm" onclick="generateKasInvoice(true)">
                       <i class="fa-solid fa-arrows-rotate"></i> Buat Kode Baru
@@ -1055,6 +1055,7 @@
                     <button type="submit" class="btn btn-primary" id="btn-save-qris-payload">
                       <i class="fa-solid fa-check"></i> Simpan & Aktifkan QRIS Dinamis
                     </button>
+                    <div id="qris-save-status" style="margin-top: 0.75rem; font-size: 0.85rem;"></div>
                   </form>
 
                   <div style="margin-top: 1.25rem; padding: 1rem; background: #f8f9fa; border-radius: 6px; border: 1px solid #e4e4e7;">
@@ -1871,8 +1872,13 @@
 
         <div id="qris-modal-status-box"></div>
 
+        <button type="button" onclick="downloadActiveQrisSvg('modal')" class="btn btn-outline btn-block"
+          style="margin-top: 0.75rem; border-color: #18181b; color: #18181b;">
+          <i class="fa-solid fa-download"></i> Simpan Gambar QRIS (PNG)
+        </button>
+
         <button onclick="payQrisFromModal()" id="btn-modal-qris" class="btn btn-primary btn-block"
-          style="background: #18181b; color: #ffffff; font-size: 0.95rem; padding: 0.85rem; margin-top: 0.75rem;">
+          style="background: #18181b; color: #ffffff; font-size: 0.95rem; padding: 0.85rem; margin-top: 0.6rem;">
           <i class="fa-solid fa-arrows-rotate"></i> Buat Ulang Kode QRIS
         </button>
 
@@ -1926,7 +1932,7 @@
     </div>
   </footer>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=18"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

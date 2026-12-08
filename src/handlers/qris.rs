@@ -13,10 +13,29 @@ use crate::middleware::auth::AuthUser;
 use crate::middleware::cache::MemoryCache;
 use crate::middleware::role_check::require_bendahara;
 use crate::services::qris_dynamic::{
-    load_static_qris_payload, parse_qris_info, render_qr_svg_data_url, QRIS_PAYLOAD_FILE,
+    load_active_qris_payload, parse_qris_info, render_qr_svg, render_qr_svg_data_url,
+    QRIS_PAYLOAD_FILE,
 };
 use crate::state::AppState;
+use crate::utils::date_helper::now_jakarta_naive;
 use crate::utils::upload::{parse_multipart_upload, ALLOWED_IMAGE_MIMES, MAX_QRIS_SIZE};
+
+async fn ensure_qris_settings_table(pool: &sqlx::MySqlPool) {
+    let _ = sqlx::query(
+        r#"CREATE TABLE IF NOT EXISTS `qris_settings` (
+            `id` INT NOT NULL PRIMARY KEY,
+            `qris_payload` TEXT NOT NULL,
+            `merchant_name` VARCHAR(150) NULL,
+            `merchant_city` VARCHAR(100) NULL,
+            `nmid` VARCHAR(100) NULL,
+            `is_umi` TINYINT(1) NOT NULL DEFAULT 0,
+            `updated_by` INT NULL,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
+    )
+    .execute(pool)
+    .await;
+}
 
 pub async fn get_config(
     State(state): State<AppState>,
@@ -26,6 +45,8 @@ pub async fn get_config(
     if let Some((status, body)) = state.cache.get(&cache_key) {
         return Ok(MemoryCache::hit_response(status, body));
     }
+
+    ensure_qris_settings_table(&state.pool).await;
 
     let uploads_dir = Path::new("public/uploads/qris");
     let mut qris_image_url: Option<String> = None;
@@ -43,13 +64,15 @@ pub async fn get_config(
         }
     }
 
-    let payload_opt = load_static_qris_payload(&state.config.qris_static_payload);
+    let payload_opt =
+        load_active_qris_payload(&state.pool, &state.config.qris_static_payload).await;
     let parsed_info = payload_opt.as_deref().and_then(|p| parse_qris_info(p).ok());
 
     let merchant_name = parsed_info
         .as_ref()
         .and_then(|i| i.merchant_name.clone())
         .unwrap_or_else(|| state.config.qris_merchant_name.clone());
+    let merchant_city = parsed_info.as_ref().and_then(|i| i.merchant_city.clone());
     let nmid = parsed_info
         .as_ref()
         .and_then(|i| i.nmid.clone())
@@ -59,13 +82,16 @@ pub async fn get_config(
     let qris_preview_svg = payload_opt
         .as_deref()
         .and_then(|p| render_qr_svg_data_url(p).ok());
+    let qris_svg = payload_opt.as_deref().and_then(|p| render_qr_svg(p).ok());
 
     let body = json!({
         "status": "success",
         "data": {
             "qris_image_url": qris_image_url,
             "qris_preview_svg": qris_preview_svg,
+            "qris_svg": qris_svg,
             "merchant_name": merchant_name,
+            "merchant_city": merchant_city,
             "nmid": nmid,
             "is_umi": is_umi,
             "has_dynamic_qris": has_dynamic_qris,
@@ -74,7 +100,7 @@ pub async fn get_config(
         }
     });
 
-    Ok(state.cache.miss_response(cache_key, StatusCode::OK, body, 60))
+    Ok(state.cache.miss_response(cache_key, StatusCode::OK, body, 30))
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,28 +124,56 @@ pub async fn save_qris_payload(
 
     let info = parse_qris_info(raw).map_err(AppError::bad_request)?;
 
-    let dir = Path::new("public/uploads/qris");
-    tokio::fs::create_dir_all(dir)
-        .await
-        .map_err(|e| AppError::internal("Gagal membuat folder konfigurasi QRIS.", e))?;
-    tokio::fs::write(QRIS_PAYLOAD_FILE, &info.raw_payload)
-        .await
-        .map_err(|e| AppError::internal("Gagal menyimpan payload QRIS.", e))?;
+    ensure_qris_settings_table(&state.pool).await;
 
-    let preview_svg = render_qr_svg_data_url(&info.raw_payload).ok();
+    let now_jkt = now_jakarta_naive();
+    sqlx::query(
+        "INSERT INTO qris_settings (id, qris_payload, merchant_name, merchant_city, nmid, is_umi, updated_by, updated_at)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           qris_payload = VALUES(qris_payload),
+           merchant_name = VALUES(merchant_name),
+           merchant_city = VALUES(merchant_city),
+           nmid = VALUES(nmid),
+           is_umi = VALUES(is_umi),
+           updated_by = VALUES(updated_by),
+           updated_at = VALUES(updated_at)",
+    )
+    .bind(&info.raw_payload)
+    .bind(&info.merchant_name)
+    .bind(&info.merchant_city)
+    .bind(&info.nmid)
+    .bind(info.is_umi)
+    .bind(auth_user.id)
+    .bind(now_jkt)
+    .execute(&state.pool)
+    .await
+    .map_err(|e| AppError::internal("Gagal menyimpan payload QRIS ke database.", e))?;
+
+    // Best-effort backup to file (never fail if filesystem is read-only)
+    if tokio::fs::create_dir_all(Path::new("public/uploads/qris"))
+        .await
+        .is_ok()
+    {
+        let _ = tokio::fs::write(QRIS_PAYLOAD_FILE, &info.raw_payload).await;
+    }
+
+    let preview_svg_url = render_qr_svg_data_url(&info.raw_payload).ok();
+    let preview_svg_raw = render_qr_svg(&info.raw_payload).ok();
     state.cache.clear_pattern(Some("qris:config"));
 
     Ok((
         StatusCode::OK,
         Json(json!({
             "status": "success",
-            "message": "Payload QRIS Dinamis berhasil diverifikasi (CRC16 valid) dan diaktifkan.",
+            "message": "Payload QRIS Dinamis berhasil diverifikasi (CRC16 valid) dan disimpan ke database.",
             "data": {
                 "merchant_name": info.merchant_name.unwrap_or_else(|| state.config.qris_merchant_name.clone()),
                 "merchant_city": info.merchant_city,
                 "nmid": info.nmid.unwrap_or_else(|| state.config.qris_nmid.clone()),
                 "is_umi": info.is_umi,
-                "qris_preview_svg": preview_svg
+                "qris_preview_svg": preview_svg_url,
+                "qris_svg": preview_svg_raw
             }
         })),
     ))
